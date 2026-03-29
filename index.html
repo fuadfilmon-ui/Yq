@@ -1,0 +1,316 @@
+<!DOCTYPE html>
+<html lang="am">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Keno Ultra Pro V4 - @filimoon21</title>
+    <script src="https://telegram.org/js/telegram-web-app.js"></script>
+    <style>
+        :root {
+            --bg: #0d1117; /* Darker Casino Bg */
+            --gold: #f39c12;
+            --green: #2ecc71;
+            --red: #e74c3c;
+            --card: #161b22;
+            --num-bg: #21262d;
+            --ball-bg: #fff;
+        }
+        body { font-family: 'Segoe UI', Roboto, sans-serif; background-color: var(--bg); color: white; margin: 0; padding: 10px; text-align: center; user-select: none; overflow-x: hidden; }
+        
+        /* Layout */
+        .main-container { max-width: 600px; margin: 0 auto; }
+
+        /* Header */
+        .header { background: linear-gradient(180deg, #222, #000); padding: 10px 15px; border-radius: 12px; border: 1px solid #333; margin-bottom: 10px; display: flex; justify-content: space-between; align-items: center; }
+        .app-title { font-size: 20px; font-weight: 900; color: var(--gold); font-style: italic; }
+        .balance-area { text-align: right; }
+        .balance { font-size: 22px; font-weight: bold; color: var(--green); }
+        .user-id { font-size: 10px; color: #888; }
+
+        /* Upper Display */
+        .display-area { background: var(--card); border-radius: 12px; padding: 10px; margin-bottom: 10px; border: 1px solid #333; position: relative; min-height: 100px; }
+        #gamePhase { font-size: 14px; color: var(--gold); font-weight: bold; margin-bottom: 5px; }
+        #timerDisplay { font-size: 40px; font-weight: bold; color: white; }
+        #drawNumsDisplay { font-size: 40px; font-weight: bold; color: var(--gold); display: none; }
+        
+        /* Ball Row */
+        .balls-container { display: flex; overflow-x: auto; gap: 6px; padding: 5px; scroll-behavior: smooth; min-height: 40px; }
+        .balls-container::-webkit-scrollbar { display: none; }
+        .ball { min-width: 32px; height: 32px; background: var(--ball-bg); border-radius: 50%; color: black; font-weight: bold; display: flex; align-items: center; justify-content: center; font-size: 14px; animation: pop 0.4s; border: 1px solid #000; }
+
+        /* Grid */
+        .grid { display: grid; grid-template-columns: repeat(8, 1fr); gap: 5px; background: rgba(0,0,0,0.3); padding: 10px; border-radius: 12px; border: 1px solid #222; margin-bottom: 10px; }
+        .num { background: var(--num-bg); padding: 12px 0; font-size: 14px; border-radius: 6px; cursor: pointer; border-bottom: 2px solid rgba(0,0,0,0.5); font-weight: bold; }
+        .num.selected { background: var(--gold); color: black; }
+        .num.winner { background: var(--green) !important; color: white; box-shadow: 0 0 10px var(--green); }
+
+        /* Controls */
+        .bet-input-area { margin-bottom: 10px; }
+        input[type="number"] { width: 60%; padding: 12px; background: #000; border: 1px solid #333; color: var(--gold); border-radius: 8px; font-size: 18px; font-weight: bold; text-align: center; }
+        .btn { padding: 16px; border: none; border-radius: 12px; font-weight: bold; cursor: pointer; width: 100%; font-size: 16px; transition: 0.1s; }
+        .btn:active { transform: translateY(1px); }
+        .play-btn { background: linear-gradient(to right, var(--green), #1e7e34); color: white; font-size: 18px; box-shadow: 0 4px 10px rgba(46, 204, 113, 0.3); }
+        .play-btn:disabled { background: #444; color: #888; box-shadow: none; cursor: not-allowed; }
+
+        /* Ticket Feed (Fake Players) */
+        .ticket-feed { background: var(--card); border-radius: 12px; padding: 10px; text-align: left; height: 180px; overflow-y: hidden; border: 1px solid #333; position: relative; }
+        .feed-title { color: #aaa; font-size: 12px; border-bottom: 1px solid #333; padding-bottom: 5px; margin-bottom: 8px; font-weight: bold; }
+        .feed-item { font-size: 11px; padding: 6px; background: rgba(255,255,255,0.03); border-radius: 6px; margin-bottom: 6px; border-left: 3px solid #333; animation: slideIn 0.4s ease-out; }
+        .feed-nums { display: inline-flex; gap: 3px; margin-left: 5px; }
+        .feed-num-ball { width: 18px; height: 18px; background: #444; border-radius: 4px; display: flex; align-items: center; justify-content: center; font-size: 9px; color: #ccc; }
+        .win-text { color: var(--green); font-weight: bold; }
+
+        /* Panels */
+        .panel { position: fixed; top: 10%; left: 5%; width: 90%; max-height: 80vh; background: rgba(20,20,20,0.95); border: 2px solid var(--gold); padding: 20px; border-radius: 15px; display: none; z-index: 1000; overflow-y: auto; box-shadow: 0 0 40px rgba(0,0,0,0.8); }
+
+        /* Animations */
+        @keyframes pop { from { transform: scale(0); } to { transform: scale(1); } }
+        @keyframes slideIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
+    </style>
+</head>
+<body ondblclick="handleAdminOpen()">
+
+<div class="main-container">
+    <div class="header">
+        <div class="app-title">FAST KENO</div>
+        <div class="balance-area">
+            <div id="userIdDisplay" class="user-id">ID: --</div>
+            <div class="balance"><span id="balanceDisplay">0.00</span> ETB</div>
+        </div>
+    </div>
+
+    <div class="display-area">
+        <div id="gamePhase">BETTING PHASE</div>
+        <div id="timerDisplay">60</div>
+        <div id="drawNumsDisplay">--</div>
+        <div id="ballsContainer" class="balls-container"></div>
+    </div>
+
+    <div class="bet-input-area">
+        <input type="number" id="betInput" value="30" min="10">
+    </div>
+
+    <div class="grid" id="kenoGrid"></div>
+
+    <button id="playBtn" class="btn play-btn" onclick="placeBet()">PLACE BET</button>
+
+    <div class="ticket-feed">
+        <div class="feed-title">ALL BETS</div>
+        <div id="feedList"></div>
+    </div>
+</div>
+
+<div id="adminPanel" class="panel">
+    <h3>Admin</h3>
+    <table style="width:100%; border-collapse: collapse; font-size:11px;">
+        <thead><tr style="background:#333"><th>ID</th><th>AMT</th><th>ACC</th></tr></thead>
+        <tbody id="withdrawTableBody"></tbody>
+    </table>
+    <button class="btn" style="background:#444" onclick="togglePanel('adminPanel')">ዝጋ</button>
+</div>
+
+<div id="depPanel" class="panel"><h3>Deposit</h3><p>በቴሌብር 0998012433 ይላኩ።</p><button class="btn" onclick="togglePanel('depPanel')">ዝጋ</button></div>
+<div id="withPanel" class="panel"><h3>Withdraw</h3><input type="number" id="withAmt" placeholder="መጠን"><input type="text" id="bankInfo" placeholder="አካውንት"><button class="btn" style="background:var(--red)" onclick="requestWithdraw()">ላክ</button><button class="btn" onclick="togglePanel('withPanel')">ዝጋ</button></div>
+
+<script>
+    const tg = window.Telegram.WebApp;
+    tg.expand?.();
+
+    let userData = JSON.parse(localStorage.getItem('keno_user')) || { id: "Guest", balance: 1000.00, isNew: true };
+    let selectedNums = new Set();
+    let currentBet = 0;
+    let withdrawRequests = JSON.parse(localStorage.getItem('admin_withdraws')) || [];
+    let isDrawing = false;
+    let bettingTimer;
+    let betCount = 0; // To Track games
+
+    // Speak function (optional voice)
+    function speak(t) {
+        if (!'speechSynthesis' in window) return;
+        const m = new SpeechSynthesisUtterance(t);
+        m.lang = 'en-US'; m.rate = 1.3;
+        window.speechSynthesis.speak(m);
+    }
+
+    // Grid Setup
+    const grid = document.getElementById('kenoGrid');
+    for (let i = 1; i <= 80; i++) {
+        const d = document.createElement('div');
+        d.className = 'num'; d.id = `n-${i}`; d.innerText = i;
+        d.onclick = () => {
+            if (isDrawing || currentBet > 0) return; // Prevent selection after bet
+            if (selectedNums.has(i)) { selectedNums.delete(i); d.classList.remove('selected'); }
+            else if (selectedNums.size < 5) { selectedNums.add(i); d.classList.add('selected'); }
+        };
+        grid.appendChild(d);
+    }
+
+    function updateUI() {
+        document.getElementById('balanceDisplay').innerText = userData.balance.toFixed(2);
+        localStorage.setItem('keno_user', JSON.stringify(userData));
+    }
+
+    // Place Bet Logic
+    function placeBet() {
+        if (selectedNums.size !== 2 && selectedNums.size !== 5) return alert("2 ወይም 5 ቁጥሮችን ይምረጡ!");
+        const bet = parseFloat(document.getElementById('betInput').value);
+        if (userData.balance < bet) return alert("ባላንስ የሎትም!");
+
+        currentBet = bet;
+        userData.balance -= bet;
+        updateUI();
+        betCount++;
+        document.getElementById('playBtn').disabled = true;
+        document.getElementById('playBtn').innerText = "BET PLACED. WAITING...";
+        document.getElementById('betInput').disabled = true;
+        
+        // Add My Ticket to Feed (image reference `1 My Ticket`)
+        addTicketToFeed("My Ticket", bet, Array.from(selectedNums));
+    }
+
+    // Live Feed (Fake Players) - Reference `image_4.png`
+    function addTicketToFeed(name, bet, nums) {
+        const feed = document.getElementById('feedList');
+        const div = document.createElement('div');
+        div.className = 'feed-item';
+        let numsHtml = nums.map(n => `<div class="feed-numball">${n}</div>`).join('');
+        div.innerHTML = `
+            <div>
+                <b style="color:${name==="My Ticket"?"var(--green)":"#ccc"}">${name}</b> 
+                Bet: <b>${bet}</b>
+            </div>
+            <div class="feed-nums">${numsHtml}</div>
+            <div id="ticketResult-${name}-${nums[0]}" class="status-text" style="color:#aaa; text-align:right;">Waiting</div>
+        `;
+        feed.prepend(div);
+        if (feed.children.length > 5) feed.lastChild.remove();
+    }
+
+    function updateFakeBets() {
+        const idTail = Math.floor(Math.random() * 9 + 1) + "***" + (Math.random() < 0.5 ? "1" : "F");
+        const bet = [1000, 1500, 2000, 5000, 10000][Math.floor(Math.random() * 5)];
+        const size = Math.random() < 0.6 ? 2 : 5; // Fake players pick 2 or 5
+        let nums = [];
+        while(nums.length < size) {
+            let r = Math.floor(Math.random()*80)+1;
+            if(!nums.includes(r)) nums.push(r);
+        }
+        addTicketToFeed(idTail, bet, nums);
+    }
+    let fakeBetsInterval = setInterval(updateFakeBets, 4000); // Start fake bets
+
+    // --- GAME LOOP ---
+    function startBettingPhase() {
+        clearInterval(fakeBetsInterval);
+        fakeBetsInterval = setInterval(updateFakeBets, 4000); // Restart fake bets
+        isDrawing = false;
+        currentBet = 0;
+        selectedNums.clear();
+        
+        // UI Reset
+        document.getElementById('gamePhase').innerText = "BETTING PHASE";
+        document.getElementById('timerDisplay').style.display = 'block';
+        document.getElementById('drawNumsDisplay').style.display = 'none';
+        document.getElementById('ballsContainer').innerHTML = "";
+        document.querySelectorAll('.num').forEach(n => { n.classList.remove('selected', 'winner'); });
+        document.getElementById('playBtn').disabled = false;
+        document.getElementById('playBtn').innerText = "PLACE BET";
+        document.getElementById('betInput').disabled = false;
+        // Don't clear feed yet
+
+        let sec = 60;
+        document.getElementById('timerDisplay').innerText = sec;
+        bettingTimer = setInterval(() => {
+            sec--;
+            document.getElementById('timerDisplay').innerText = sec;
+            if (sec <= 0) {
+                clearInterval(bettingTimer);
+                clearInterval(fakeBetsInterval); // Stop fake bets during draw
+                startDrawPhase();
+            }
+        }, 1000);
+    }
+
+    async function startDrawPhase() {
+        isDrawing = true;
+        document.getElementById('gamePhase').innerText = "LIVE DRAW";
+        document.getElementById('timerDisplay').style.display = 'none';
+        document.getElementById('drawNumsDisplay').style.display = 'block';
+
+        // --- ANTI-LOSS LOGIC (ባለቤትነትን መከላከል) ---
+        let winners = [];
+        let hitLimit = 0;
+        // Logic remains same from V3 (Money Control)
+        if(currentBet > 0 && userData.isNew && betCount <= 2) { hitLimit = selectedNums.size; }
+        else if(currentBet > 0) {
+            if(selectedNums.size === 5) {
+                let prob = Math.random();
+                if(currentBet >= 500) hitLimit = Math.floor(Math.random() * 2); // 0 or 1 if high bet
+                else if(prob < 0.6) hitLimit = Math.floor(Math.random() * 2) + 2; // 60% time 2 or 3
+                else if(prob < 0.98) hitLimit = 4; // 38% time 4
+                else hitLimit = 5; // 2% time 5
+            } else { hitLimit = (Math.random() < 0.4) ? 2 : 1; }
+        } else { hitLimit = Math.floor(Math.random()*4); } // Random draw if no user bet
+
+        let myHits = Array.from(selectedNums).sort(() => Math.random() - 0.5).slice(0, hitLimit);
+        while(winners.length < 20) {
+            let r = Math.floor(Math.random() * 80) + 1;
+            if(!winners.includes(r) && (!selectedNums.has(r) || myHits.includes(r))) winners.push(r);
+        }
+
+        // --- Drawing Process (1 sec interval) - image reference `image_5.png` ---
+        for (let n of winners) {
+            document.getElementById('drawNumsDisplay').innerText = n;
+            speak(n);
+            const b = document.createElement('div'); b.className = 'ball'; b.innerText = n;
+            document.getElementById('ballsContainer').appendChild(b);
+            document.getElementById('ballsContainer').scrollLeft = document.getElementById('ballsContainer').scrollWidth;
+            
+            // Highlight Grid and My Ticket Nums (image reference `Winner Highlight`)
+            document.getElementById(`n-${n}`).classList.add('winner');
+            
+            await new Promise(r => setTimeout(r, 1000)); // 1 sec gap
+        }
+
+        // --- Result Phase ---
+        document.getElementById('gamePhase').innerText = "RESULTS";
+        let finalHits = Array.from(selectedNums).filter(x => winners.includes(x)).length;
+        
+        if (currentBet > 0) {
+            let winAmt = 0;
+            // Payouts (image reference `image_6.png`)
+            if(selectedNums.size === 2 && finalHits === 2) winAmt = currentBet * 3;
+            else if(selectedNums.size === 5) {
+                if(hits === 5) winAmt = currentBet * 100;
+                else if(hits === 4) winAmt = currentBet * 1; // Money back
+            }
+
+            if (winAmt > 0) {
+                userData.balance += winAmt;
+                tg.showAlert(`YOU WIN ${winAmt} ETB!`);
+                speak("Winner!");
+            }
+            if(betCount > 2) userData.isNew = false;
+            updateUI();
+        }
+
+        // Restart Betting in 10 secs
+        setTimeout(startBettingPhase, 10000); 
+    }
+
+    // Admin & Panel Handling (same as V3 but Integrated)
+    function handleAdminOpen() { if(prompt("Pass:") === "fuadiran2129") togglePanel('adminPanel'); }
+    function adminDeposit() { 
+        const amt = parseFloat(document.getElementById('addBalanceAmt').value);
+        userData.balance += amt; updateUI(); alert("ተሞልቷል!"); 
+    }
+    function togglePanel(id) { const p = document.getElementById(id); p.style.display = p.style.display === 'block' ? 'none' : 'block'; }
+    
+    // Start initial game
+    startBettingPhase(); 
+    updateUI();
+    document.getElementById('userIdDisplay').innerText = "ID: " + userData.id;
+
+</script>
+</body>
+</html>
